@@ -1,4 +1,4 @@
-<form method="POST" action="{{ $action }}" class="space-y-6">
+<form id="ticket-form" method="POST" action="{{ $action }}" class="space-y-6">
     @csrf
     @if ($method !== 'POST')
         @method($method)
