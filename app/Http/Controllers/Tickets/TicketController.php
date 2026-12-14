@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Tickets;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\StoreTicketRequest;
+use App\Http\Requests\TicketFilterRequest;
 use App\Http\Requests\UpdateTicketRequest;
 use App\Services\Tickets\TicketService;
 use Illuminate\Contracts\View\View;
@@ -18,10 +19,14 @@ class TicketController extends Controller
     /**
      * Display a listing of the resource.
      */
-    public function index(): View
+    public function index(TicketFilterRequest $request): View
     {
+        $filters = $request->validated();
+
         return view('tickets.index', [
-            'tickets' => $this->ticketService->getAll(),
+            'tickets' => $this->ticketService->getAll($filters),
+            'categories' => $this->ticketService->getCategories(),
+            'filters' => $filters,
         ]);
     }
 
@@ -52,7 +57,7 @@ class TicketController extends Controller
      */
     public function show(int $id): View
     {
-        $ticket = $this->ticketService->findById($id);
+        $ticket = $this->ticketService->findByIdWithStatusHistory($id);
 
         abort_if($ticket === null, 404);
 
@@ -72,6 +77,7 @@ class TicketController extends Controller
 
         return view('tickets.edit', [
             'ticket' => $ticket,
+            'availableStatuses' => $this->ticketService->getAvailableStatuses($ticket->status),
         ]);
     }
 

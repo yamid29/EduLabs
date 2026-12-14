@@ -4,6 +4,8 @@ namespace App\Repositories\Tickets;
 
 use App\Models\Ticket;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Collection as SupportCollection;
+use Illuminate\Support\Facades\DB;
 
 class TicketRepository
 {
@@ -16,14 +18,40 @@ class TicketRepository
      *
      * @return Collection<int, Ticket>
      */
-    public function getAll(): Collection
+    public function getAll(array $filters = []): Collection
     {
-        return $this->ticket->newQuery()->latest()->get();
+        $query = $this->ticket->newQuery();
+
+        if (isset($filters['status']) && $filters['status'] !== '') {
+            $query->where('status', $filters['status']);
+        }
+
+        if (isset($filters['category']) && $filters['category'] !== '') {
+            $query->where('category', $filters['category']);
+        }
+
+        return $query->latest()->get();
+    }
+
+    public function getCategories(): SupportCollection
+    {
+        return $this->ticket->newQuery()
+            ->select('category')
+            ->distinct()
+            ->orderBy('category')
+            ->pluck('category');
     }
 
     public function findById(int $id): ?Ticket
     {
         return $this->ticket->newQuery()->find($id);
+    }
+
+    public function findByIdWithStatusHistory(int $id): ?Ticket
+    {
+        return $this->ticket->newQuery()
+            ->with('statusHistories')
+            ->find($id);
     }
 
     /**
@@ -39,15 +67,26 @@ class TicketRepository
      */
     public function update(int $id, array $data): ?Ticket
     {
-        $ticket = $this->findById($id);
+        return DB::transaction(function () use ($id, $data): ?Ticket {
+            $ticket = $this->findById($id);
 
-        if ($ticket === null) {
-            return null;
-        }
+            if ($ticket === null) {
+                return null;
+            }
 
-        $ticket->update($data);
+            $previousStatus = $ticket->status;
+            $ticket->update($data);
 
-        return $ticket;
+            if ($ticket->wasChanged('status')) {
+                $ticket->statusHistories()->create([
+                    'previous_status' => $previousStatus,
+                    'new_status' => $ticket->status,
+                    'changed_at' => now(),
+                ]);
+            }
+
+            return $ticket;
+        });
     }
 
     public function delete(int $id): bool

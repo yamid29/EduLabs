@@ -63,18 +63,20 @@
             @enderror
         </div>
 
-        <div>
-            <label for="status" class="mb-1.5 block text-sm font-medium text-slate-700">Estado</label>
-            <select id="status" name="status"
-                class="block w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm shadow-sm outline-none transition focus:border-indigo-500 focus:ring-4 focus:ring-indigo-100 @error('status') border-red-400 @enderror">
-                @foreach (['Abierto', 'En Progreso', 'Resuelto', 'Cerrado'] as $status)
-                    <option value="{{ $status }}" @selected(old('status', $ticket?->status ?? 'Abierto') === $status)>{{ $status }}</option>
-                @endforeach
-            </select>
-            @error('status')
-                <p class="mt-1.5 text-sm text-red-600">{{ $message }}</p>
-            @enderror
-        </div>
+        @if ($ticket)
+            <div>
+                <label for="status" class="mb-1.5 block text-sm font-medium text-slate-700">Estado</label>
+                <select id="status" name="status"
+                    class="block w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm shadow-sm outline-none transition focus:border-indigo-500 focus:ring-4 focus:ring-indigo-100 @error('status') border-red-400 @enderror">
+                    @foreach ($availableStatuses as $status)
+                        <option value="{{ $status }}" @selected(old('status', $ticket->status) === $status)>{{ $status }}</option>
+                    @endforeach
+                </select>
+                @error('status')
+                    <p class="mt-1.5 text-sm text-red-600">{{ $message }}</p>
+                @enderror
+            </div>
+        @endif
     </div>
 
     <div class="flex flex-col-reverse gap-3 border-t border-slate-200 pt-5 sm:flex-row sm:justify-end">

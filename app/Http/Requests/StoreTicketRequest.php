@@ -29,7 +29,6 @@ class StoreTicketRequest extends FormRequest
             'requester_name' => ['required', 'string', 'max:255'],
             'assigned_to' => ['nullable', 'string', 'max:255'],
             'priority' => ['sometimes', 'string', 'in:Baja,Media,Alta'],
-            'status' => ['sometimes', 'string', 'in:Abierto,En Progreso,Resuelto,Cerrado'],
         ];
     }
 }

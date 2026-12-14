@@ -50,6 +50,26 @@
             </dl>
         </section>
 
+        <section class="mt-6 rounded-xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
+            <h2 class="text-lg font-semibold text-slate-900">Historial de estados</h2>
+            @if ($ticket->statusHistories->isEmpty())
+                <p class="mt-3 text-sm text-slate-600">Este ticket todavía no tiene cambios de estado registrados.</p>
+            @else
+                <ol class="mt-4 divide-y divide-slate-100">
+                    @foreach ($ticket->statusHistories as $history)
+                        <li class="flex flex-col gap-1 py-3 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between">
+                            <p class="text-sm font-medium text-slate-800">
+                                {{ $history->previous_status }} <span class="px-1 text-slate-400">→</span> {{ $history->new_status }}
+                            </p>
+                            <time datetime="{{ $history->changed_at->toIso8601String() }}" class="text-xs text-slate-500">
+                                {{ $history->changed_at->format('d/m/Y H:i:s') }}
+                            </time>
+                        </li>
+                    @endforeach
+                </ol>
+            @endif
+        </section>
+
         <div class="mt-5 flex justify-end">
             @if ($ticket->status === 'Cerrado')
                 <form method="POST" action="{{ route('tickets.destroy', $ticket) }}" onsubmit="return confirm('¿Seguro que deseas eliminar este ticket?');">
