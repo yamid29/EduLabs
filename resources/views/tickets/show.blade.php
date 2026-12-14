@@ -1,0 +1,63 @@
+@extends('layouts.app')
+
+@section('title', 'Ticket #' . $ticket->id)
+
+@section('content')
+    <div class="mx-auto max-w-4xl">
+        <a href="{{ route('tickets.index') }}" class="text-sm font-medium text-indigo-600 hover:text-indigo-800">← Volver a tickets</a>
+
+        <div class="mb-6 mt-4 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+            <div>
+                <p class="text-sm font-semibold uppercase tracking-wider text-indigo-600">Ticket #{{ $ticket->id }}</p>
+                <h1 class="mt-1 text-3xl font-bold tracking-tight text-slate-900">{{ $ticket->title }}</h1>
+                <p class="mt-2 text-sm text-slate-600">Creado el {{ $ticket->created_at?->format('d/m/Y H:i') }}</p>
+            </div>
+            <a href="{{ route('tickets.edit', $ticket) }}" class="inline-flex items-center justify-center rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-indigo-700 focus:outline-none focus:ring-4 focus:ring-indigo-200">
+                Editar ticket
+            </a>
+        </div>
+
+        <section class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
+            <dl class="grid grid-cols-1 gap-x-8 gap-y-6 sm:grid-cols-2">
+                <div>
+                    <dt class="text-xs font-semibold uppercase tracking-wider text-slate-500">Categoría</dt>
+                    <dd class="mt-1.5 text-sm font-medium text-slate-900">{{ $ticket->category }}</dd>
+                </div>
+                <div>
+                    <dt class="text-xs font-semibold uppercase tracking-wider text-slate-500">Solicitante</dt>
+                    <dd class="mt-1.5 text-sm font-medium text-slate-900">{{ $ticket->requester_name }}</dd>
+                </div>
+                <div>
+                    <dt class="text-xs font-semibold uppercase tracking-wider text-slate-500">Responsable</dt>
+                    <dd class="mt-1.5 text-sm font-medium text-slate-900">{{ $ticket->assigned_to ?: 'Sin asignar' }}</dd>
+                </div>
+                <div>
+                    <dt class="text-xs font-semibold uppercase tracking-wider text-slate-500">Prioridad</dt>
+                    <dd class="mt-1.5 text-sm font-medium text-slate-900">{{ $ticket->priority }}</dd>
+                </div>
+                <div>
+                    <dt class="text-xs font-semibold uppercase tracking-wider text-slate-500">Estado</dt>
+                    <dd class="mt-1.5 text-sm font-medium text-slate-900">{{ $ticket->status }}</dd>
+                </div>
+                <div class="sm:col-span-2">
+                    <dt class="text-xs font-semibold uppercase tracking-wider text-slate-500">Descripción</dt>
+                    <dd class="mt-2 whitespace-pre-wrap text-sm leading-6 text-slate-700">{{ $ticket->description }}</dd>
+                </div>
+                <div>
+                    <dt class="text-xs font-semibold uppercase tracking-wider text-slate-500">Última actualización</dt>
+                    <dd class="mt-1.5 text-sm font-medium text-slate-900">{{ $ticket->updated_at?->format('d/m/Y H:i') }}</dd>
+                </div>
+            </dl>
+        </section>
+
+        <div class="mt-5 flex justify-end">
+            @if ($ticket->status === 'Cerrado')
+                <form method="POST" action="{{ route('tickets.destroy', $ticket) }}" onsubmit="return confirm('¿Seguro que deseas eliminar este ticket?');">
+                    @csrf
+                    @method('DELETE')
+                    <button type="submit" class="rounded-lg px-4 py-2.5 text-sm font-semibold text-red-600 transition hover:bg-red-50">Eliminar ticket</button>
+                </form>
+            @endif
+        </div>
+    </div>
+@endsection
