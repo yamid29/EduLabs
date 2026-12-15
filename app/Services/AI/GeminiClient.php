@@ -62,7 +62,12 @@ class GeminiClient
                 ->connectTimeout((int) config('services.gemini.connect_timeout', 5))
                 ->timeout((int) config('services.gemini.timeout', 20))
                 ->post("https://generativelanguage.googleapis.com/v1beta/models/{$model}:generateContent", $payload);
-        } catch (ConnectionException) {
+        } catch (ConnectionException $exception) {
+            if (str_contains($exception->getMessage(), 'cURL error 60')
+                || str_contains($exception->getMessage(), 'certificate verify failed')) {
+                throw new GeminiException('PHP no pudo validar el certificado TLS de Gemini. Configura un bundle CA válido para cURL y OpenSSL.', 503, 'tls_certificate_error');
+            }
+
             throw new GeminiException('No se pudo conectar con Gemini. Comprueba la conexión e intenta nuevamente.', 503, 'connection_error');
         }
 

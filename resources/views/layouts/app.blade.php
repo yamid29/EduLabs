@@ -13,9 +13,11 @@
             <a href="{{ route('tickets.index') }}" class="text-lg font-bold tracking-tight text-slate-900">
                 EduLabs <span class="font-medium text-indigo-600">Help Desk</span>
             </a>
-            <a href="{{ route('tickets.index') }}" class="text-sm font-medium text-slate-600 transition hover:text-indigo-600">
-                Tickets
-            </a>
+            <div class="flex gap-4">
+                <a href="{{ route('tickets.index') }}" class="text-sm font-medium text-slate-600 transition hover:text-indigo-600">Tickets</a>
+                <a href="{{ route('chat.index') }}" class="text-sm font-medium text-slate-600 transition hover:text-indigo-600">Chat de soporte</a>
+                <a href="{{ route('chat.agent.login') }}" class="text-sm font-medium text-slate-600 transition hover:text-indigo-600">Panel agente</a>
+            </div>
         </nav>
     </header>
 

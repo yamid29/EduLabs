@@ -134,6 +134,20 @@ class TicketAssistantTest extends TestCase
             ->assertJsonPath('code', 'connection_error');
     }
 
+    public function test_tls_certificate_failure_is_reported_without_exposing_transport_details(): void
+    {
+        Http::fake(fn () => throw new ConnectionException(
+            'cURL error 60: SSL peer certificate or SSH remote key was not OK'
+        ));
+
+        $this->postJson(route('tickets.assistant.suggestions'), ['title' => 'Error', 'description' => 'No funciona'])
+            ->assertStatus(503)
+            ->assertJsonPath('code', 'tls_certificate_error')
+            ->assertJsonPath('message', 'PHP no pudo validar el certificado TLS de Gemini. Configura un bundle CA válido para cURL y OpenSSL.')
+            ->assertDontSee('test-gemini-key')
+            ->assertDontSee('cURL error 60');
+    }
+
     public function test_provider_rate_limit_is_reported_clearly(): void
     {
         Http::fake(['*' => Http::response(['error' => ['message' => 'quota exceeded']], 429)]);

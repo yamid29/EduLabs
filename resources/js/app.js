@@ -151,3 +151,173 @@ if (detailAssistant) {
         }
     });
 }
+
+function lastMessageId(list) {
+    const messages = list.querySelectorAll('[data-message-id]');
+    return messages.length ? Number(messages[messages.length - 1].dataset.messageId) : 0;
+}
+
+function appendChatMessage(list, message, ownType) {
+    if (list.querySelector(`[data-message-id="${message.id}"]`)) return;
+
+    const article = document.createElement('article');
+    article.dataset.messageId = message.id;
+    article.className = `max-w-[85%] rounded-xl px-4 py-3 text-sm ${message.sender_type === ownType ? 'ml-auto bg-indigo-600 text-white' : 'bg-slate-100 text-slate-800'}`;
+    const sender = document.createElement('p');
+    sender.className = `mb-1 text-xs font-semibold ${message.sender_type === ownType ? 'text-indigo-100' : 'text-slate-500'}`;
+    sender.textContent = message.sender_name ?? 'Soporte';
+    const body = document.createElement('p');
+    body.className = 'whitespace-pre-wrap';
+    body.textContent = message.body;
+    const time = document.createElement('time');
+    time.className = 'mt-2 block text-right text-[11px] opacity-70';
+    time.dateTime = message.created_at;
+    time.textContent = new Date(message.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    article.append(sender, body, time);
+    list.append(article);
+    list.scrollTop = list.scrollHeight;
+}
+
+const userChat = document.querySelector('#chat-conversation');
+
+if (userChat) {
+    const list = document.querySelector('#chat-message-list');
+    const form = document.querySelector('#chat-message-form');
+    const input = document.querySelector('#chat-message');
+    const error = document.querySelector('#chat-error');
+    const status = document.querySelector('#chat-handling-status');
+    let polling = false;
+
+    function updateUserChatStatus(mode, agentName) {
+        status.textContent = mode === 'agent'
+            ? `Atención humana · ${agentName ?? 'Agente'}`
+            : 'Atención automática con Gemini';
+    }
+
+    async function refreshUserMessages() {
+        if (polling) return;
+        polling = true;
+        try {
+            const url = new URL(userChat.dataset.pollUrl, window.location.origin);
+            url.searchParams.set('after_id', lastMessageId(list));
+            const response = await readJsonResponse(await fetch(url, { headers: { Accept: 'application/json' } }));
+            response.messages.forEach((message) => appendChatMessage(list, message, 'user'));
+            updateUserChatStatus(response.handling_mode, response.agent_name);
+        } catch {
+            // El siguiente ciclo vuelve a intentar la consulta periódica.
+        } finally {
+            polling = false;
+        }
+    }
+
+    form.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        if (!input.value.trim()) return;
+        error.classList.add('hidden');
+        const button = document.querySelector('#chat-send-button');
+        button.disabled = true;
+
+        try {
+            const response = await postJson(userChat.dataset.sendUrl, { message: input.value });
+            response.messages.forEach((message) => appendChatMessage(list, message, 'user'));
+            updateUserChatStatus(response.handling_mode);
+            input.value = '';
+            if (response.ai_error) {
+                error.textContent = `Tu mensaje quedó guardado, pero la atención automática no está disponible: ${response.ai_error}`;
+                error.classList.remove('hidden');
+            }
+        } catch (exception) {
+            error.textContent = exception.message;
+            error.classList.remove('hidden');
+        } finally {
+            button.disabled = false;
+            input.focus();
+        }
+    });
+
+    list.scrollTop = list.scrollHeight;
+    window.setInterval(refreshUserMessages, 3000);
+}
+
+const agentChat = document.querySelector('#agent-chat-conversation');
+
+if (agentChat) {
+    const list = document.querySelector('#agent-chat-message-list');
+    const error = document.querySelector('#agent-chat-error');
+    const status = document.querySelector('#agent-chat-status');
+    let polling = false;
+
+    async function refreshAgentMessages() {
+        if (polling) return;
+        polling = true;
+        try {
+            const url = new URL(agentChat.dataset.pollUrl, window.location.origin);
+            url.searchParams.set('after_id', lastMessageId(list));
+            const response = await readJsonResponse(await fetch(url, { headers: { Accept: 'application/json' } }));
+            response.messages.forEach((message) => appendChatMessage(list, message, 'agent'));
+            if (response.handling_mode === 'agent') {
+                status.textContent = `Atención humana · ${response.agent_name}`;
+                document.querySelector('#agent-take-over')?.remove();
+            }
+        } catch {
+            // El siguiente ciclo vuelve a intentar la consulta periódica.
+        } finally {
+            polling = false;
+        }
+    }
+
+    document.querySelector('#agent-take-over')?.addEventListener('click', async (event) => {
+        const button = event.currentTarget;
+        button.disabled = true;
+        error.classList.add('hidden');
+        try {
+            const response = await postJson(button.dataset.url, {});
+            status.textContent = `Atención humana · ${response.agent_name}`;
+            button.remove();
+        } catch (exception) {
+            error.textContent = exception.message;
+            error.classList.remove('hidden');
+            button.disabled = false;
+        }
+    });
+
+    document.querySelector('#agent-chat-message-form').addEventListener('submit', async (event) => {
+        event.preventDefault();
+        const input = document.querySelector('#agent-chat-message');
+        if (!input.value.trim()) return;
+        error.classList.add('hidden');
+        const button = event.currentTarget.querySelector('[type="submit"]');
+        button.disabled = true;
+        try {
+            const response = await postJson(agentChat.dataset.sendUrl, { message: input.value });
+            appendChatMessage(list, response.message, 'agent');
+            input.value = '';
+            status.textContent = 'Atención humana';
+            document.querySelector('#agent-take-over')?.remove();
+        } catch (exception) {
+            error.textContent = exception.message;
+            error.classList.remove('hidden');
+        } finally {
+            button.disabled = false;
+        }
+    });
+
+    document.querySelector('#agent-chat-suggest').addEventListener('click', async (event) => {
+        const button = event.currentTarget;
+        button.disabled = true;
+        error.classList.add('hidden');
+        try {
+            const response = await postJson(agentChat.dataset.suggestionUrl, {});
+            document.querySelector('#agent-chat-message').value = response.suggestion;
+            document.querySelector('#agent-chat-suggestion-note').classList.remove('hidden');
+        } catch (exception) {
+            error.textContent = exception.message;
+            error.classList.remove('hidden');
+        } finally {
+            button.disabled = false;
+        }
+    });
+
+    list.scrollTop = list.scrollHeight;
+    window.setInterval(refreshAgentMessages, 3000);
+}

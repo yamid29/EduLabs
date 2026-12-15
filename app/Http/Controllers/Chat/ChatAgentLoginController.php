@@ -1,0 +1,44 @@
+<?php
+
+namespace App\Http\Controllers\Chat;
+
+use App\Http\Controllers\Controller;
+use App\Http\Requests\Chat\ChatAgentLoginRequest;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\View\View;
+
+class ChatAgentLoginController extends Controller
+{
+    public function create(): View
+    {
+        return view('chat.agent.login');
+    }
+
+    public function store(ChatAgentLoginRequest $request): RedirectResponse
+    {
+        $configuredKey = config('services.chat.agent_access_key');
+
+        if (! is_string($configuredKey) || $configuredKey === '') {
+            return back()->withErrors([
+                'access_key' => 'El acceso de agentes no está configurado en este servidor.',
+            ]);
+        }
+
+        if (! hash_equals($configuredKey, $request->validated('access_key'))) {
+            return back()->withErrors(['access_key' => 'La clave de acceso no es correcta.']);
+        }
+
+        $request->session()->regenerate();
+        $request->session()->put('chat_agent_authenticated', true);
+        $request->session()->put('chat_agent_name', trim($request->validated('agent_name')));
+
+        return redirect()->route('chat.agent.index');
+    }
+
+    public function destroy(): RedirectResponse
+    {
+        session()->forget(['chat_agent_authenticated', 'chat_agent_name']);
+
+        return redirect()->route('chat.agent.login');
+    }
+}

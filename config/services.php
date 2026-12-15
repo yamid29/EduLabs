@@ -49,4 +49,8 @@ return [
         'timeout' => env('GEMINI_TIMEOUT', 20),
     ],
 
+    'chat' => [
+        'agent_access_key' => env('CHAT_AGENT_ACCESS_KEY'),
+    ],
+
 ];
