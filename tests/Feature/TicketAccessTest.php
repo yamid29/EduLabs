@@ -39,6 +39,26 @@ class TicketAccessTest extends TestCase
         ]);
     }
 
+    public function test_agent_login_returns_to_the_requested_ticket_creation_form(): void
+    {
+        config(['services.chat.agent_access_key' => 'test-agent-key']);
+
+        $this->get(route('tickets.create'))
+            ->assertRedirect(route('chat.agent.login'));
+
+        $this->post(route('chat.agent.login.store'), [
+            'agent_name' => 'Agente de pruebas',
+            'access_key' => 'test-agent-key',
+        ])->assertRedirect(route('tickets.create'));
+
+        $this->get(route('tickets.create'))
+            ->assertOk()
+            ->assertSee('name="title"', false)
+            ->assertSee('name="description"', false)
+            ->assertSee('name="category"', false)
+            ->assertSee('name="assigned_to"', false)
+            ->assertSee('name="requester_name"', false);
+    }
     public function test_public_chat_remains_available_without_agent_login(): void
     {
         $this->get(route('chat.index'))->assertOk();

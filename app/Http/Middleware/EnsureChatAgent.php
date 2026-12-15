@@ -11,7 +11,7 @@ class EnsureChatAgent
     public function handle(Request $request, Closure $next): Response
     {
         if ($request->session()->get('chat_agent_authenticated') !== true) {
-            return redirect()->route('chat.agent.login');
+            return redirect()->guest(route('chat.agent.login'));
         }
 
         return $next($request);

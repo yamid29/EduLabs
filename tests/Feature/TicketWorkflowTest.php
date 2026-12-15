@@ -22,6 +22,34 @@ class TicketWorkflowTest extends TestCase
         ])->assertRedirect(route('chat.agent.index'));
     }
 
+    public function test_agent_can_create_ticket_and_find_it_in_the_list(): void
+    {
+        $data = $this->ticketData([
+            'title' => 'Solicitud creada desde el formulario',
+            'assigned_to' => 'Equipo de soporte',
+        ]);
+
+        $this->post(route('tickets.store'), $data)
+            ->assertRedirect();
+
+        $ticket = Ticket::query()->where('title', $data['title'])->firstOrFail();
+
+        $this->assertDatabaseHas('tickets', [
+            'id' => $ticket->id,
+            'title' => $data['title'],
+            'description' => $data['description'],
+            'category' => $data['category'],
+            'assigned_to' => $data['assigned_to'],
+            'requester_name' => $data['requester_name'],
+            'status' => 'Abierto',
+        ]);
+        $this->assertNotNull($ticket->created_at);
+
+        $this->get(route('tickets.index'))
+            ->assertOk()
+            ->assertSee($data['title'])
+            ->assertSee($data['assigned_to']);
+    }
     public function test_ticket_list_can_filter_by_status_and_category(): void
     {
         Ticket::query()->create($this->ticketData([

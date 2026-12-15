@@ -40,7 +40,7 @@ class ChatAgentLoginController extends Controller
         $request->session()->put('chat_agent_name', $agentName);
         $this->conversations->markAgentAvailable($request->session()->getId(), $agentName);
 
-        return redirect()->route('chat.agent.index');
+        return redirect()->intended(route('chat.agent.index'));
     }
 
     public function destroy(Request $request): RedirectResponse
