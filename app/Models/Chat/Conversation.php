@@ -2,6 +2,7 @@
 
 namespace App\Models\Chat;
 
+use App\Casts\UtcDateTime;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
@@ -20,7 +21,11 @@ class Conversation extends Model
 
     protected function casts(): array
     {
-        return ['last_message_at' => 'datetime'];
+        return [
+            'last_message_at' => UtcDateTime::class,
+            'created_at' => UtcDateTime::class,
+            'updated_at' => UtcDateTime::class,
+        ];
     }
 
     public function messages(): HasMany

@@ -76,7 +76,7 @@ if (agentPresence) {
             time.className = 'text-xs text-slate-500';
             if (conversation.last_message_at) {
                 time.dateTime = conversation.last_message_at;
-                time.textContent = new Date(conversation.last_message_at).toLocaleString();
+                time.textContent = new Date(conversation.last_message_at).toLocaleString('es-CO', { timeZone: 'America/Bogota' });
             }
             header.append(subject, time);
 
@@ -251,7 +251,7 @@ function appendChatMessage(list, message, ownType) {
     const time = document.createElement('time');
     time.className = 'mt-2 block text-right text-[11px] opacity-70';
     time.dateTime = message.created_at;
-    time.textContent = new Date(message.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    time.textContent = new Date(message.created_at).toLocaleTimeString('es-CO', { timeZone: 'America/Bogota', hour: '2-digit', minute: '2-digit' });
     article.append(sender, body, time);
     list.append(article);
     list.scrollTop = list.scrollHeight;

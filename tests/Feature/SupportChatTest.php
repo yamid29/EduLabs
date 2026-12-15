@@ -4,8 +4,10 @@ namespace Tests\Feature;
 
 use App\Models\Chat\ChatMessage;
 use App\Models\Chat\Conversation;
+use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
@@ -395,6 +397,37 @@ class SupportChatTest extends TestCase
         $this->postJson(route('chat.conversations.messages.store', $conversation), ['message' => ''])
             ->assertUnprocessable()
             ->assertJsonValidationErrors('message');
+    }
+
+    public function test_chat_timestamps_are_stored_in_utc_and_displayed_in_bogota(): void
+    {
+        config(['services.gemini.api_key' => 'test-key']);
+        Http::fake(['*' => $this->geminiResponse('Recibido.')]);
+        $this->travelTo(CarbonImmutable::parse('2026-05-10 09:25:00', 'America/Bogota'));
+
+        $this->withSession(['chat_owner_token' => 'owner-one'])
+            ->post(route('chat.conversations.store'), ['message' => 'Necesito ayuda con el horario.'])
+            ->assertRedirect();
+
+        $conversation = Conversation::query()->firstOrFail();
+        $message = ChatMessage::query()->firstOrFail();
+
+        $this->assertSame('2026-05-10 14:25:00', DB::table('chat_messages')->value('created_at'));
+        $this->assertSame('2026-05-10 14:25:00', DB::table('chat_conversations')->value('last_message_at'));
+        $this->assertSame('2026-05-10 09:25:00', $message->created_at->format('Y-m-d H:i:s'));
+        $this->assertSame('2026-05-10 09:25:00', $conversation->last_message_at->format('Y-m-d H:i:s'));
+
+        $this->withSession(['chat_owner_token' => 'owner-one'])
+            ->get(route('chat.conversations.show', $conversation))
+            ->assertOk()
+            ->assertSee('09:25');
+
+        $this->withSession(['chat_owner_token' => 'owner-one'])
+            ->getJson(route('chat.conversations.messages', $conversation))
+            ->assertOk()
+            ->assertJsonPath('messages.0.created_at', '2026-05-10T09:25:00-05:00');
+
+        Http::assertSent(fn ($request) => str_contains($request['contents'][0]['parts'][0]['text'], 'hora Colombia America/Bogota: 10/05/2026 09:25'));
     }
 
     private function geminiResponse(string $text)
