@@ -2,7 +2,7 @@
 
 EduLabs es una aplicación web de soporte técnico que reúne tickets, asistencia con Gemini y conversaciones entre usuarios y agentes. Busca centralizar las solicitudes, darles seguimiento y conservar el historial de atención para reducir la dispersión de información en correos y mensajes separados.
 
-El proyecto es un prototipo funcional. No se ha desplegado y no tiene una URL de producción.
+EduLabs está publicado en Render. Los enlaces de acceso se encuentran en la sección Estado del proyecto.
 
 ## Módulos
 
@@ -213,43 +213,34 @@ Abre `http://127.0.0.1:8000`. Las rutas útiles son:
 
 La ruta `/` sigue mostrando la página de bienvenida estándar de Laravel. Las rutas del chat para usuarios no requieren login.
 
-## Ejemplos prácticos
+## Manual de usuario (resumen)
 
-### 1. Crear y actualizar un ticket
+El manual completo está disponible en [Manual de usuario de EduLabs (PDF)](documentacion/Manual%20de%20Usuario%20EduLabs.pdf). A continuación se resume cómo utilizar los tres módulos.
 
-1. Inicia sesión como agente en `/chat/agent/login` usando el secreto configurado en `CHAT_AGENT_ACCESS_KEY`.
-2. Abre `/tickets` y selecciona crear ticket.
-3. Completa título, descripción, categoría y solicitante. El responsable se puede indicar como texto y es opcional; elige prioridad.
-4. Guarda el ticket y abre su detalle.
-5. Para cambiar el estado, edita el ticket y selecciona el siguiente estado permitido. El historial registra el estado anterior, el nuevo y la fecha.
-6. En el listado puedes combinar los filtros de estado y categoría. Solo los tickets cerrados ofrecen eliminación.
+### Tickets para el personal de soporte
 
-También puedes abrir el listado filtrado con parámetros, por ejemplo:
+El módulo de tickets está destinado al personal encargado de soporte; no es una sección pública.
 
-```text
-/tickets?status=Abierto&category=Acceso
-```
+1. Abre [el módulo de tickets](https://edulabs-by4f.onrender.com/tickets). Si no has iniciado sesión como agente, el sistema mostrará el acceso de agentes.
+2. Ingresa el nombre que te identificará en el panel y la clave compartida configurada para el equipo. Después de validar el acceso, volverás a la página solicitada y podrás gestionar tickets.
+3. Selecciona **Crear ticket**. Completa título, descripción, categoría, nombre del solicitante y, si corresponde, persona asignada. La fecha de creación se registra automáticamente.
+4. Al guardar, el ticket abre su detalle y también aparece en el listado. Desde el listado puedes filtrar por estado y categoría. En el detalle puedes revisar la información y el historial.
+5. Los estados avanzan en este orden: **Abierto → En Progreso → Resuelto → Cerrado**. Solo los tickets en estado **Cerrado** pueden eliminarse.
 
-### 2. Usar el asistente Gemini en un ticket
+### Asistente de IA para tickets
 
-1. Con la sesión de agente iniciada, abre `/tickets/create`.
-2. Escribe un título y una descripción y solicita sugerencias.
-3. Revisa la categoría, prioridad y redacción propuestas. Elige aplicarlas o continúa con tus datos antes de guardar.
-4. Abre el detalle del ticket y espera el análisis de sentimiento, tono recomendado y solución inicial.
-5. Escribe una pregunta sobre el contexto del ticket y consulta a Gemini desde el mismo panel.
+1. En el formulario de creación, escribe el título y la descripción y selecciona **Generar sugerencias**.
+2. Revisa la categoría y prioridad sugeridas, junto con las propuestas de redacción. Puedes aplicarlas al formulario o ignorarlas antes de guardar.
+3. En el detalle de un ticket, consulta el análisis de sentimiento, el tono recomendado y una posible solución. También puedes enviar una pregunta sobre ese ticket.
+4. Las respuestas se solicitan a Gemini desde el servidor. Se requiere configurar `GEMINI_API_KEY`; si el servicio falla, la aplicación informa el error sin generar una respuesta simulada.
 
-Se necesita `GEMINI_API_KEY` y acceso HTTPS válido desde PHP. Si la API no está disponible, la interfaz informa el error y no presenta una respuesta simulada.
+### Chat de soporte
 
-### 3. Atender una conversación de chat
-
-1. En un navegador de usuario, abre `/chat/new` y envía una consulta. No requiere login.
-2. Si el agente está disponible, la conversación se asigna a su nombre. Si no hay agente disponible, se solicita una respuesta automática a Gemini.
-3. En otro navegador, inicia sesión como agente en `/chat/agent/login` y abre el panel de conversaciones activas.
-4. Abre la conversación y responde como agente. La vista de conversación consulta mensajes nuevos periódicamente sin recargar.
-5. Para pedir ayuda a Gemini, pulsa **Sugerir respuesta con Gemini**. Revisa el borrador y envíalo manualmente si corresponde.
-6. Pulsa **Cerrar conversación** para finalizarla. El historial permanece guardado y el chat bloquea mensajes nuevos.
-
-La vista de conversación actualiza mensajes por polling HTTP cada tres segundos; no es una conexión WebSocket. En el panel del agente, el latido de disponibilidad se envía cada 20 segundos y también devuelve el listado vigente de conversaciones activas. JavaScript reemplaza el contenido del listado con cada respuesta, por lo que las nuevas aparecen sin recargar, las cerradas desaparecen y no se duplican.
+1. El usuario abre [el chat](https://edulabs-by4f.onrender.com/chat) y selecciona iniciar una conversación. El chat público no requiere iniciar sesión.
+2. Si un agente está disponible, puede tomar y atender la conversación. Cuando no hay agente disponible, el sistema solicita atención automática a Gemini.
+3. El agente entra al panel con su nombre visible y la clave compartida, abre una conversación y responde. Puede pedir a Gemini un borrador y revisarlo antes de enviarlo.
+4. Al cerrar la conversación, los mensajes se conservan y no se aceptan nuevos envíos.
+5. Los mensajes nuevos se consultan periódicamente mediante polling HTTP cada tres segundos; el chat no utiliza WebSockets.
 
 ## Pruebas automatizadas
 
@@ -270,6 +261,17 @@ Las pruebas cubren filtros, transiciones e historial de tickets, eliminación re
 - El historial de chat se asocia a la sesión del navegador, no a una cuenta de usuario.
 - El polling evita recargas, pero no ofrece entrega push inmediata ni WebSockets. Los mensajes pueden tardar hasta tres segundos en aparecer y el listado del agente hasta el siguiente latido (20 segundos).
 - SQLite está previsto para desarrollo local. PostgreSQL aún no está configurado ni validado para producción.
-- No hay despliegue ni URL de producción. Antes de publicar, configura base de datos administrada, HTTPS, `APP_DEBUG=false`, secretos del entorno, respaldos y monitoreo.
+- La aplicación está publicada en Render. Mantén `APP_DEBUG=false`, configura las credenciales exclusivamente en el entorno del servidor y conserva respaldos y monitoreo.
 
-## Estado
+## Estado del proyecto
+
+EduLabs está disponible en Render:
+### Disponibilidad del plan gratuito
+
+La aplicación utiliza el plan gratuito de Render. Tras aproximadamente 15 minutos de inactividad, Render puede suspender la instancia. Una solicitud posterior hace que el servicio vuelva a iniciarse, lo que puede producir una demora inicial de alrededor de 30 a 60 segundos o incluso más. Esta espera suele corresponder al comportamiento del alojamiento gratuito y no necesariamente indica un problema de EduLabs. Los tiempos son aproximados y pueden variar; no son una garantía exacta.
+
+- Aplicación: [https://edulabs-by4f.onrender.com](https://edulabs-by4f.onrender.com)
+- Chat: [https://edulabs-by4f.onrender.com/chat](https://edulabs-by4f.onrender.com/chat)
+- Módulo de tickets: [https://edulabs-by4f.onrender.com/tickets](https://edulabs-by4f.onrender.com/tickets)
+
+El acceso al módulo de tickets solicita autenticación de agente mediante el nombre visible y la clave compartida. El módulo está destinado al personal de soporte, no al público general.
