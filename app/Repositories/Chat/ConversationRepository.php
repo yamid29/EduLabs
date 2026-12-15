@@ -73,10 +73,32 @@ class ConversationRepository
 
     public function takeOver(Conversation $conversation, string $agentName): Conversation
     {
+        return $this->assignAgent($conversation, $agentName);
+    }
+
+    public function assignAgent(Conversation $conversation, string $agentName): Conversation
+    {
         $conversation->forceFill([
             'handling_mode' => 'agent',
             'agent_name' => $agentName,
         ])->save();
+
+        return $conversation->refresh();
+    }
+
+    public function returnToAi(Conversation $conversation): Conversation
+    {
+        $conversation->forceFill([
+            'handling_mode' => 'ai',
+            'agent_name' => null,
+        ])->save();
+
+        return $conversation->refresh();
+    }
+
+    public function close(Conversation $conversation): Conversation
+    {
+        $conversation->forceFill(['status' => 'closed'])->save();
 
         return $conversation->refresh();
     }

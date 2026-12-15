@@ -13,6 +13,7 @@ class ConversationService
     public function __construct(
         private readonly ConversationRepository $repository,
         private readonly ChatAssistantService $assistant,
+        private readonly AgentAvailabilityService $availability,
     ) {
     }
 
@@ -21,11 +22,29 @@ class ConversationService
         $conversation = $this->repository->create(hash('sha256', $ownerToken), $message);
         $userMessage = $this->repository->addMessage($conversation, 'user', 'Usuario', $message);
 
+        $agentName = $this->availability->firstAvailableName();
+
+        if ($agentName !== null) {
+            $this->repository->assignAgent($conversation, $agentName);
+
+            return [
+                'user_message' => $userMessage,
+                'automatic_reply' => null,
+                'ai_error' => null,
+            ];
+        }
+
         return $this->createAutomaticReply($conversation, $userMessage);
     }
 
     public function getUserConversations(string $ownerToken): Collection
     {
+        $conversations = $this->repository->getForOwner(hash('sha256', $ownerToken));
+
+        foreach ($conversations as $conversation) {
+            $this->refreshUnavailableAssignment($conversation);
+        }
+
         return $this->repository->getForOwner(hash('sha256', $ownerToken));
     }
 
@@ -41,11 +60,16 @@ class ConversationService
 
     public function getActiveForAgent(): Collection
     {
+        foreach ($this->repository->getActiveForAgent() as $conversation) {
+            $this->refreshUnavailableAssignment($conversation);
+        }
+
         return $this->repository->getActiveForAgent();
     }
 
     public function sendFromUser(Conversation $conversation, string $message): array
     {
+        $conversation = $this->refreshUnavailableAssignment($conversation);
         $userMessage = $this->repository->addMessage($conversation, 'user', 'Usuario', $message);
 
         if ($conversation->handling_mode !== 'ai') {
@@ -58,6 +82,36 @@ class ConversationService
     public function takeOver(Conversation $conversation, string $agentName): Conversation
     {
         return $this->repository->takeOver($conversation, $agentName);
+    }
+
+    public function refreshUnavailableAssignment(Conversation $conversation): Conversation
+    {
+        if ($conversation->status !== 'active'
+            || $conversation->handling_mode !== 'agent'
+            || $this->availability->isAvailable($conversation->agent_name)) {
+            return $conversation;
+        }
+
+        $agentName = $this->availability->firstAvailableName();
+
+        return $agentName === null
+            ? $this->repository->returnToAi($conversation)
+            : $this->repository->assignAgent($conversation, $agentName);
+    }
+
+    public function markAgentAvailable(string $sessionId, string $agentName): void
+    {
+        $this->availability->markAvailable($sessionId, $agentName);
+    }
+
+    public function markAgentUnavailable(string $sessionId): void
+    {
+        $this->availability->markUnavailable($sessionId);
+    }
+
+    public function close(Conversation $conversation): Conversation
+    {
+        return $this->repository->close($conversation);
     }
 
     public function sendFromAgent(Conversation $conversation, string $agentName, string $message): ChatMessage

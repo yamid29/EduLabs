@@ -26,12 +26,15 @@
                             <time class="text-xs text-slate-500">{{ $conversation->last_message_at?->format('d/m/Y H:i') }}</time>
                         </div>
                         <p class="mt-2 text-sm text-slate-600">
-                            @if ($conversation->handling_mode === 'agent')
+                            @if ($conversation->status === 'closed')
+                                Conversación finalizada
+                            @elseif ($conversation->handling_mode === 'agent')
                                 Atención humana · {{ $conversation->agent_name }}
                             @else
                                 Atención automática con Gemini
                             @endif
-                            <span class="px-1 text-slate-300">·</span> Conversación activa
+                            <span class="px-1 text-slate-300">·</span>
+                            {{ $conversation->status === 'closed' ? 'Historial disponible' : 'Conversación activa' }}
                         </p>
                     </a>
                 @endforeach

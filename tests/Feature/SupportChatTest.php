@@ -142,6 +142,183 @@ class SupportChatTest extends TestCase
         Http::assertNothingSent();
     }
 
+    public function test_available_agent_is_assigned_and_prevents_automatic_gemini_replies(): void
+    {
+        config(['services.chat.agent_access_key' => 'agent-secret']);
+        config(['services.gemini.api_key' => 'test-key']);
+        Http::fake();
+
+        $this->post(route('chat.agent.login.store'), [
+            'agent_name' => 'Camila',
+            'access_key' => 'agent-secret',
+        ])->assertRedirect(route('chat.agent.index'));
+
+        $this->withSession(['chat_owner_token' => 'owner-one'])
+            ->post(route('chat.conversations.store'), ['message' => 'Necesito ayuda con mi acceso.'])
+            ->assertRedirect();
+
+        $conversation = Conversation::query()->firstOrFail();
+        $this->assertSame('agent', $conversation->handling_mode);
+        $this->assertSame('Camila', $conversation->agent_name);
+        $this->assertDatabaseCount('chat_messages', 1);
+        Http::assertNothingSent();
+
+        $this->postJson(route('chat.conversations.messages.store', $conversation), ['message' => '¿Hay alguien disponible?'])
+            ->assertCreated()
+            ->assertJsonPath('handling_mode', 'agent')
+            ->assertJsonPath('agent_name', 'Camila')
+            ->assertJsonPath('messages.1', null);
+
+        Http::assertNothingSent();
+    }
+
+    public function test_agent_heartbeat_keeps_presence_alive_while_the_panel_is_used(): void
+    {
+        config(['services.chat.agent_access_key' => 'agent-secret']);
+        config(['services.gemini.api_key' => null]);
+        Http::fake();
+
+        $this->post(route('chat.agent.login.store'), [
+            'agent_name' => 'Camila',
+            'access_key' => 'agent-secret',
+        ])->assertRedirect(route('chat.agent.index'));
+
+        $this->get(route('chat.agent.index'))->assertOk();
+
+        $this->travel(50)->seconds();
+        $this->postJson(route('chat.agent.availability'))
+            ->assertOk()
+            ->assertJsonPath('available', true)
+            ->assertJsonCount(0, 'conversations');
+
+        $this->travel(50)->seconds();
+        $this->withSession(['chat_owner_token' => 'owner-one'])
+            ->post(route('chat.conversations.store'), ['message' => 'Hay un agente conectado.'])
+            ->assertRedirect();
+
+        $conversation = Conversation::query()->firstOrFail();
+        $this->assertSame('agent', $conversation->handling_mode);
+        $this->assertSame('Camila', $conversation->agent_name);
+
+        $this->postJson(route('chat.agent.availability'))
+            ->assertOk()
+            ->assertJsonPath('conversations.0.id', $conversation->id)
+            ->assertJsonPath('conversations.0.subject', 'Hay un agente conectado.')
+            ->assertJsonPath('conversations.0.handling_mode', 'agent')
+            ->assertJsonCount(1, 'conversations');
+
+        $this->postJson(route('chat.agent.conversations.close', $conversation))->assertOk();
+        $this->postJson(route('chat.agent.availability'))
+            ->assertOk()
+            ->assertJsonCount(0, 'conversations');
+        Http::assertNothingSent();
+    }
+
+    public function test_expired_agent_presence_returns_conversation_to_gemini(): void
+    {
+        config(['services.chat.agent_access_key' => 'agent-secret']);
+        config(['services.gemini.api_key' => null]);
+
+        $this->post(route('chat.agent.login.store'), [
+            'agent_name' => 'Camila',
+            'access_key' => 'agent-secret',
+        ])->assertRedirect(route('chat.agent.index'));
+
+        $this->withSession(['chat_owner_token' => 'owner-one'])
+            ->post(route('chat.conversations.store'), ['message' => 'No puedo acceder.'])
+            ->assertRedirect();
+        $conversation = Conversation::query()->firstOrFail();
+        $this->assertSame('agent', $conversation->fresh()->handling_mode);
+
+        $this->travel(61)->seconds();
+        $this->getJson(route('chat.conversations.messages', $conversation))
+            ->assertOk()
+            ->assertJsonPath('handling_mode', 'ai')
+            ->assertJsonPath('agent_name', null);
+        $this->assertSame('ai', $conversation->fresh()->handling_mode);
+
+        config(['services.gemini.api_key' => 'test-key']);
+        Http::fake(['*' => $this->geminiResponse('Puedo ayudarte. Comparte el mensaje de error que aparece.')]);
+
+        $this->postJson(route('chat.conversations.messages.store', $conversation), ['message' => 'Sigo necesitando ayuda.'])
+            ->assertCreated()
+            ->assertJsonPath('ai_error', null)
+            ->assertJsonPath('handling_mode', 'ai')
+            ->assertJsonPath('messages.1.sender_type', 'ai');
+
+        $this->assertSame('ai', $conversation->fresh()->handling_mode);
+        $this->assertDatabaseHas('chat_messages', [
+            'conversation_id' => $conversation->id,
+            'sender_type' => 'ai',
+            'body' => 'Puedo ayudarte. Comparte el mensaje de error que aparece.',
+        ]);
+        Http::assertSent(fn ($request) => str_contains($request['contents'][0]['parts'][0]['text'], 'Sigo necesitando ayuda.'));
+    }
+
+    public function test_closing_conversation_preserves_history_and_blocks_new_messages(): void
+    {
+        config(['services.chat.agent_access_key' => 'agent-secret']);
+        config(['services.gemini.api_key' => 'test-key']);
+        Http::fake(['*' => $this->geminiResponse('Respuesta inicial de Gemini.')]);
+
+        $this->withSession(['chat_owner_token' => 'owner-one'])
+            ->post(route('chat.conversations.store'), ['message' => 'Necesito soporte.'])
+            ->assertRedirect();
+        $conversation = Conversation::query()->firstOrFail();
+
+        $this->post(route('chat.agent.login.store'), [
+            'agent_name' => 'Camila',
+            'access_key' => 'agent-secret',
+        ])->assertRedirect(route('chat.agent.index'));
+
+        $this->postJson(route('chat.agent.conversations.take-over', $conversation))
+            ->assertOk()
+            ->assertJsonPath('handling_mode', 'agent');
+        $this->postJson(route('chat.agent.conversations.messages.store', $conversation), ['message' => 'Respuesta del agente.'])
+            ->assertCreated()
+            ->assertJsonPath('message.sender_type', 'agent');
+
+        $this->postJson(route('chat.agent.conversations.close', $conversation))
+            ->assertOk()
+            ->assertJsonPath('status', 'closed');
+
+        $this->assertDatabaseHas('chat_conversations', [
+            'id' => $conversation->id,
+            'status' => 'closed',
+        ]);
+        $this->assertDatabaseCount('chat_messages', 3);
+
+        $this->get(route('chat.conversations.show', $conversation))
+            ->assertOk()
+            ->assertSee('Esta conversación finalizó. El historial se conserva.')
+            ->assertSee('Necesito soporte.')
+            ->assertSee('Respuesta inicial de Gemini.')
+            ->assertSee('Respuesta del agente.')
+            ->assertDontSee('id="chat-message-form"', false);
+        $this->getJson(route('chat.conversations.messages', $conversation))
+            ->assertOk()
+            ->assertJsonPath('status', 'closed');
+        $this->get(route('chat.agent.index'))
+            ->assertOk()
+            ->assertDontSee('Necesito soporte.');
+        $this->get(route('chat.agent.conversations.show', $conversation))
+            ->assertOk()
+            ->assertSee('Conversación finalizada')
+            ->assertSee('Respuesta del agente.')
+            ->assertDontSee('id="agent-chat-message-form"', false);
+
+        $this->postJson(route('chat.conversations.messages.store', $conversation), ['message' => 'Mensaje posterior'])
+            ->assertStatus(409)
+            ->assertJsonPath('message', 'La conversación ya finalizó. Inicia otra para enviar un nuevo mensaje.');
+        $this->postJson(route('chat.agent.conversations.messages.store', $conversation), ['message' => 'Respuesta posterior'])
+            ->assertStatus(409);
+        $this->postJson(route('chat.agent.conversations.take-over', $conversation))
+            ->assertStatus(409);
+
+        $this->assertDatabaseCount('chat_messages', 3);
+        Http::assertSent(fn ($request) => str_contains($request['contents'][0]['parts'][0]['text'], 'Necesito soporte.'));
+    }
+
     public function test_agent_suggestions_are_drafts_and_do_not_send_messages(): void
     {
         config(['services.gemini.api_key' => null]);

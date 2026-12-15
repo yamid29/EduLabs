@@ -17,6 +17,12 @@ class TicketAssistantTest extends TestCase
         parent::setUp();
         config(['services.gemini.api_key' => 'test-gemini-key']);
         config(['services.gemini.model' => 'gemini-3.5-flash-lite']);
+        config(['services.chat.agent_access_key' => 'test-agent-key']);
+
+        $this->post(route('chat.agent.login.store'), [
+            'agent_name' => 'Agente de pruebas',
+            'access_key' => 'test-agent-key',
+        ])->assertRedirect(route('chat.agent.index'));
     }
 
     public function test_gemini_generates_ticket_category_priority_and_improved_text(): void

@@ -9,6 +9,7 @@ use App\Models\Chat\ChatMessage;
 use App\Services\AI\GeminiException;
 use App\Services\Chat\ConversationService;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 use Illuminate\View\View;
 
 class AgentConversationController extends Controller
@@ -21,6 +22,29 @@ class AgentConversationController extends Controller
     {
         return view('chat.agent.index', [
             'conversations' => $this->conversations->getActiveForAgent(),
+        ]);
+    }
+
+    public function heartbeat(Request $request): JsonResponse
+    {
+        $this->conversations->markAgentAvailable(
+            $request->session()->getId(),
+            session('chat_agent_name', 'Agente'),
+        );
+
+        $conversations = $this->conversations->getActiveForAgent()->map(fn ($conversation) => [
+            'id' => $conversation->id,
+            'subject' => $conversation->subject,
+            'messages_count' => $conversation->messages_count,
+            'last_message_at' => $conversation->last_message_at?->toIso8601String(),
+            'handling_mode' => $conversation->handling_mode,
+            'agent_name' => $conversation->agent_name,
+            'url' => route('chat.agent.conversations.show', $conversation),
+        ])->values();
+
+        return response()->json([
+            'available' => true,
+            'conversations' => $conversations,
         ]);
     }
 
@@ -39,6 +63,7 @@ class AgentConversationController extends Controller
     {
         $model = $this->conversations->findForAgent($conversation);
         abort_if($model === null, 404);
+        abort_if($model->status !== 'active', 409, 'La conversación ya finalizó.');
 
         $model = $this->conversations->takeOver($model, session('chat_agent_name', 'Agente'));
 
@@ -52,6 +77,10 @@ class AgentConversationController extends Controller
     {
         $model = $this->conversations->findForAgent($conversation);
         abort_if($model === null, 404);
+
+        if ($model->status !== 'active') {
+            return response()->json(['message' => 'La conversación ya finalizó y no admite nuevos mensajes.'], 409);
+        }
 
         $message = $this->conversations->sendFromAgent(
             $model,
@@ -73,13 +102,29 @@ class AgentConversationController extends Controller
             'messages' => $messages->map(fn (ChatMessage $message) => $this->messageData($message)),
             'handling_mode' => $model->handling_mode,
             'agent_name' => $model->agent_name,
+            'status' => $model->status,
         ]);
+    }
+
+    public function close(int $conversation): JsonResponse
+    {
+        $model = $this->conversations->findForAgent($conversation);
+        abort_if($model === null, 404);
+
+        if ($model->status !== 'active') {
+            return response()->json(['message' => 'La conversación ya finalizó.'], 409);
+        }
+
+        $closed = $this->conversations->close($model);
+
+        return response()->json(['status' => $closed->status]);
     }
 
     public function suggestReply(int $conversation): JsonResponse
     {
         $model = $this->conversations->findForAgent($conversation);
         abort_if($model === null, 404);
+        abort_if($model->status !== 'active', 409, 'La conversación ya finalizó.');
 
         try {
             return response()->json([

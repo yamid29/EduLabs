@@ -10,6 +10,18 @@ class TicketWorkflowTest extends TestCase
 {
     use RefreshDatabase;
 
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        config(['services.chat.agent_access_key' => 'test-agent-key']);
+
+        $this->post(route('chat.agent.login.store'), [
+            'agent_name' => 'Agente de pruebas',
+            'access_key' => 'test-agent-key',
+        ])->assertRedirect(route('chat.agent.index'));
+    }
+
     public function test_ticket_list_can_filter_by_status_and_category(): void
     {
         Ticket::query()->create($this->ticketData([

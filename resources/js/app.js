@@ -35,6 +35,85 @@ async function postJson(url, payload) {
     return readJsonResponse(response);
 }
 
+const agentPresence = document.querySelector('#chat-agent-presence');
+
+if (agentPresence) {
+    let lastActivityAt = Date.now();
+
+    function renderActiveConversations(conversations) {
+        const container = document.querySelector('#agent-active-conversations');
+        if (!container || !Array.isArray(conversations)) return;
+
+        if (conversations.length === 0) {
+            const empty = document.createElement('section');
+            empty.className = 'rounded-xl border border-slate-200 bg-white p-8 text-center shadow-sm';
+            const heading = document.createElement('h2');
+            heading.className = 'font-semibold text-slate-900';
+            heading.textContent = 'No hay conversaciones activas';
+            const message = document.createElement('p');
+            message.className = 'mt-2 text-sm text-slate-600';
+            message.textContent = 'Las nuevas consultas aparecerán aquí.';
+            empty.append(heading, message);
+            container.replaceChildren(empty);
+
+            return;
+        }
+
+        const list = document.createElement('div');
+        list.className = 'space-y-3';
+
+        for (const conversation of conversations) {
+            const link = document.createElement('a');
+            link.dataset.conversationId = String(conversation.id);
+            link.href = conversation.url;
+            link.className = 'block rounded-xl border border-slate-200 bg-white p-5 shadow-sm transition hover:border-indigo-300';
+            const header = document.createElement('div');
+            header.className = 'flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between';
+            const subject = document.createElement('h2');
+            subject.className = 'font-semibold text-slate-900';
+            subject.textContent = conversation.subject;
+            const time = document.createElement('time');
+            time.className = 'text-xs text-slate-500';
+            if (conversation.last_message_at) {
+                time.dateTime = conversation.last_message_at;
+                time.textContent = new Date(conversation.last_message_at).toLocaleString();
+            }
+            header.append(subject, time);
+
+            const details = document.createElement('p');
+            details.className = 'mt-2 text-sm text-slate-600';
+            const mode = conversation.handling_mode === 'agent'
+                ? `Atención humana · ${conversation.agent_name ?? 'Agente'}`
+                : 'Atención automática con Gemini';
+            details.textContent = `${conversation.messages_count} mensajes · ${mode}`;
+            link.append(header, details);
+            list.append(link);
+        }
+
+        container.replaceChildren(list);
+    }
+
+    for (const eventName of ['click', 'keydown', 'pointerdown', 'touchstart', 'scroll']) {
+        document.addEventListener(eventName, () => {
+            lastActivityAt = Date.now();
+        }, { passive: true });
+    }
+
+    const sendPresenceHeartbeat = async () => {
+        if (Date.now() - lastActivityAt <= 120_000) {
+            try {
+                const response = await postJson(agentPresence.dataset.url, {});
+                renderActiveConversations(response.conversations);
+            } catch {
+                // El siguiente latido volverá a sincronizar el listado.
+            }
+        }
+    };
+
+    sendPresenceHeartbeat();
+    window.setInterval(sendPresenceHeartbeat, 20_000);
+}
+
 const createAssistant = document.querySelector('#ticket-assistant-create');
 
 if (createAssistant) {
@@ -187,6 +266,8 @@ if (userChat) {
     const error = document.querySelector('#chat-error');
     const status = document.querySelector('#chat-handling-status');
     let polling = false;
+    let conversationClosed = userChat.dataset.status === 'closed';
+    let pollingTimer;
 
     function updateUserChatStatus(mode, agentName) {
         status.textContent = mode === 'agent'
@@ -194,15 +275,27 @@ if (userChat) {
             : 'Atención automática con Gemini';
     }
 
+    function showConversationClosed() {
+        conversationClosed = true;
+        status.textContent = 'Conversación finalizada';
+        document.querySelector('#chat-closed-notice')?.classList.remove('hidden');
+        form?.remove();
+        if (pollingTimer) window.clearInterval(pollingTimer);
+    }
+
     async function refreshUserMessages() {
-        if (polling) return;
+        if (polling || conversationClosed) return;
         polling = true;
         try {
             const url = new URL(userChat.dataset.pollUrl, window.location.origin);
             url.searchParams.set('after_id', lastMessageId(list));
             const response = await readJsonResponse(await fetch(url, { headers: { Accept: 'application/json' } }));
             response.messages.forEach((message) => appendChatMessage(list, message, 'user'));
-            updateUserChatStatus(response.handling_mode, response.agent_name);
+            if (response.status === 'closed') {
+                showConversationClosed();
+            } else {
+                updateUserChatStatus(response.handling_mode, response.agent_name);
+            }
         } catch {
             // El siguiente ciclo vuelve a intentar la consulta periódica.
         } finally {
@@ -210,7 +303,7 @@ if (userChat) {
         }
     }
 
-    form.addEventListener('submit', async (event) => {
+    form?.addEventListener('submit', async (event) => {
         event.preventDefault();
         if (!input.value.trim()) return;
         error.classList.add('hidden');
@@ -236,7 +329,11 @@ if (userChat) {
     });
 
     list.scrollTop = list.scrollHeight;
-    window.setInterval(refreshUserMessages, 3000);
+    if (conversationClosed) {
+        showConversationClosed();
+    } else {
+        pollingTimer = window.setInterval(refreshUserMessages, 3000);
+    }
 }
 
 const agentChat = document.querySelector('#agent-chat-conversation');
@@ -246,16 +343,29 @@ if (agentChat) {
     const error = document.querySelector('#agent-chat-error');
     const status = document.querySelector('#agent-chat-status');
     let polling = false;
+    let conversationClosed = agentChat.dataset.status === 'closed';
+    let pollingTimer;
+
+    function showAgentConversationClosed() {
+        conversationClosed = true;
+        status.textContent = 'Conversación finalizada. El historial se conserva.';
+        document.querySelector('#agent-chat-message-form')?.remove();
+        document.querySelector('#agent-chat-close')?.remove();
+        document.querySelector('#agent-take-over')?.remove();
+        if (pollingTimer) window.clearInterval(pollingTimer);
+    }
 
     async function refreshAgentMessages() {
-        if (polling) return;
+        if (polling || conversationClosed) return;
         polling = true;
         try {
             const url = new URL(agentChat.dataset.pollUrl, window.location.origin);
             url.searchParams.set('after_id', lastMessageId(list));
             const response = await readJsonResponse(await fetch(url, { headers: { Accept: 'application/json' } }));
             response.messages.forEach((message) => appendChatMessage(list, message, 'agent'));
-            if (response.handling_mode === 'agent') {
+            if (response.status === 'closed') {
+                showAgentConversationClosed();
+            } else if (response.handling_mode === 'agent') {
                 status.textContent = `Atención humana · ${response.agent_name}`;
                 document.querySelector('#agent-take-over')?.remove();
             }
@@ -281,7 +391,23 @@ if (agentChat) {
         }
     });
 
-    document.querySelector('#agent-chat-message-form').addEventListener('submit', async (event) => {
+    document.querySelector('#agent-chat-close')?.addEventListener('click', async (event) => {
+        const button = event.currentTarget;
+        if (!window.confirm('¿Deseas cerrar esta conversación? El historial se conservará.')) return;
+        button.disabled = true;
+        error.classList.add('hidden');
+
+        try {
+            await postJson(button.dataset.url, {});
+            showAgentConversationClosed();
+        } catch (exception) {
+            error.textContent = exception.message;
+            error.classList.remove('hidden');
+            button.disabled = false;
+        }
+    });
+
+    document.querySelector('#agent-chat-message-form')?.addEventListener('submit', async (event) => {
         event.preventDefault();
         const input = document.querySelector('#agent-chat-message');
         if (!input.value.trim()) return;
@@ -302,7 +428,7 @@ if (agentChat) {
         }
     });
 
-    document.querySelector('#agent-chat-suggest').addEventListener('click', async (event) => {
+    document.querySelector('#agent-chat-suggest')?.addEventListener('click', async (event) => {
         const button = event.currentTarget;
         button.disabled = true;
         error.classList.add('hidden');
@@ -319,5 +445,9 @@ if (agentChat) {
     });
 
     list.scrollTop = list.scrollHeight;
-    window.setInterval(refreshAgentMessages, 3000);
+    if (conversationClosed) {
+        showAgentConversationClosed();
+    } else {
+        pollingTimer = window.setInterval(refreshAgentMessages, 3000);
+    }
 }

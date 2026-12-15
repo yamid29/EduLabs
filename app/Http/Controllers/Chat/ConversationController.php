@@ -44,6 +44,7 @@ class ConversationController extends Controller
     {
         $model = $this->conversations->findForOwner($conversation, $this->ownerToken());
         abort_if($model === null, 404);
+        $model = $this->conversations->refreshUnavailableAssignment($model);
 
         return view('chat.show', ['conversation' => $model]);
     }
@@ -53,14 +54,21 @@ class ConversationController extends Controller
         $model = $this->conversations->findForOwner($conversation, $this->ownerToken());
         abort_if($model === null, 404);
 
+        if ($model->status !== 'active') {
+            return response()->json(['message' => 'La conversación ya finalizó. Inicia otra para enviar un nuevo mensaje.'], 409);
+        }
+
         $result = $this->conversations->sendFromUser($model, $request->validated('message'));
+        $model = $model->fresh();
 
         return response()->json([
             'messages' => array_values(array_filter([
                 $this->messageData($result['user_message']),
                 $result['automatic_reply'] ? $this->messageData($result['automatic_reply']) : null,
             ])),
-            'handling_mode' => $model->fresh()->handling_mode,
+            'handling_mode' => $model->handling_mode,
+            'agent_name' => $model->agent_name,
+            'status' => $model->status,
             'ai_error' => $result['ai_error'],
         ], 201);
     }
@@ -69,6 +77,7 @@ class ConversationController extends Controller
     {
         $model = $this->conversations->findForOwner($conversation, $this->ownerToken());
         abort_if($model === null, 404);
+        $model = $this->conversations->refreshUnavailableAssignment($model);
 
         $messages = $this->conversations->getMessagesAfter($model, (int) $request->validated('after_id', 0));
 
@@ -76,6 +85,7 @@ class ConversationController extends Controller
             'messages' => $messages->map(fn (ChatMessage $message) => $this->messageData($message)),
             'handling_mode' => $model->handling_mode,
             'agent_name' => $model->agent_name,
+            'status' => $model->status,
         ]);
     }
 
